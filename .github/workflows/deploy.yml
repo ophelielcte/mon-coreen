@@ -1,0 +1,50 @@
+name: Déploiement GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Décompresser le projet
+        run: |
+          ZIP="$(ls *.zip | head -n1)"
+          echo "Archive utilisée : $ZIP"
+          unzip -q "$ZIP" -d _src
+          PKG="$(find _src -name package.json -not -path '*/node_modules/*' | head -n1)"
+          echo "APP_DIR=$(dirname "$PKG")" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer, tester, compiler
+        run: |
+          cd "$APP_DIR"
+          npm ci
+          npm run test:unit
+          npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ env.APP_DIR }}/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
